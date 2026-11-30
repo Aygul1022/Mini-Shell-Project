@@ -1,10 +1,39 @@
-	#include "pipeline_executor.h"
-
+#include "pipeline_executor.h"
+#include "redirection.h"
+#include <cerrno>
+#include <cstdio>
 #include <iostream>
 #include <vector>
 
 #include <unistd.h>
 #include <sys/wait.h>
+
+namespace {
+
+int waitForChild(pid_t childPid) {
+    int status = 0;
+
+    while (waitpid(childPid, &status, 0) == -1) {
+        if (errno == EINTR) {
+            continue;
+        }
+
+        std::perror("waitpid failed");
+        return 1;
+    }
+
+    if (WIFEXITED(status)) {
+        return WEXITSTATUS(status);
+    }
+
+    if (WIFSIGNALED(status)) {
+        return 128 + WTERMSIG(status);
+    }
+
+    return 1;
+}
+
+} // namespace
 
 std::vector<char*> buildArgs(const Command& command) {
     std::vector<char*> args;
@@ -18,16 +47,16 @@ std::vector<char*> buildArgs(const Command& command) {
     return args;
 }
 
-void executePipeline(const Pipeline& pipeline) {
+int executePipeline(const Pipeline& pipeline) {
     if (pipeline.commands.empty()) {
         std::cerr << "Pipeline can not be empty" << std::endl;
-        return;
+        return 1;
     }
 
     for (const auto& command : pipeline.commands) {
         if (command.args.empty()) {
             std::cerr << "Empty command can not be executed." << std::endl;
-            return;
+            return 1;
         }
     }
 
@@ -50,10 +79,10 @@ void executePipeline(const Pipeline& pipeline) {
                 }
 
                 for (pid_t childPid : childPids) {
-                    waitpid(childPid, nullptr, 0);
+                    waitForChild(childPid);
                 }
 
-                return;
+                return 1;
             }
         }
 
@@ -72,18 +101,26 @@ void executePipeline(const Pipeline& pipeline) {
             }
 
             for (pid_t childPid : childPids) {
-                waitpid(childPid, nullptr, 0);
+                waitForChild(childPid);
             }
 
-            return;
+            return 1;
         }
 
         if (pid == 0) {
+            if (hasNextCommand) {
+                close(pipefd[0]);
+            }
+
             if (previousReadFd != -1) {
                 if (dup2(previousReadFd, STDIN_FILENO) == -1) {
                     std::cerr << "stdin dup2() failed!"
                               << std::endl;
                     _exit(1);
+                }
+
+                if (previousReadFd != STDIN_FILENO) {
+                    close(previousReadFd);
                 }
             }
 
@@ -93,24 +130,23 @@ void executePipeline(const Pipeline& pipeline) {
                               << std::endl;
                     _exit(1);
                 }
+                if (pipefd[1] != STDOUT_FILENO) {
+                    close(pipefd[1]);
+                }
             }
 
-            if (previousReadFd != -1) {
-                close(previousReadFd);
+            const Command& command = pipeline.commands[i];
+            // Explicit redirections override the pipe connections for this stage.
+            if (!process::applyRedirections(command)) {
+                _exit(1);
             }
 
-            if (hasNextCommand) {
-                close(pipefd[0]);
-                close(pipefd[1]);
-            }
-
-            std::vector<char*> args =
-                buildArgs(pipeline.commands[i]);
+            std::vector<char*> args = buildArgs(command);
 
             execvp(args[0], args.data());
 
             std::cerr << "Command execution failed: "
-                      << pipeline.commands[i].args[0]
+                      << command.args[0]
                       << std::endl;
 
             _exit(127);
@@ -131,7 +167,11 @@ void executePipeline(const Pipeline& pipeline) {
         }
     }
 
+    int lastStatus = 1;
+
     for (pid_t childPid : childPids) {
-        waitpid(childPid, nullptr, 0);
+        lastStatus = waitForChild(childPid);
     }
+
+    return lastStatus;
 }
