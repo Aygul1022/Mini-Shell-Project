@@ -37,19 +37,20 @@ int changeDirectory(const vector<string>& arguments){
     return 0;
 }
 
-void printWorkingDirectory(){
+int printWorkingDirectory(){
     vector<char> buffer(256);
 
     while(getcwd(buffer.data(), buffer.size()) == nullptr){
         if(errno != ERANGE){
             perror("mini-shell: pwd");
-            return;
+            return 1;
         }
         // Retry with more space when the directory path does not fit.
         buffer.resize(buffer.size() * 2);
     }
 
     cout << buffer.data() << endl;
+    return 0;
 }
 
 void printHelp(){
@@ -71,8 +72,10 @@ void printHelp(){
          << "  Redirection for built-ins is not supported yet.\n"
          << "  Foreground external pipelines: echo hello | cat | wc -c\n"
          << "  Built-ins in pipelines are not supported yet.\n"
-         << "  Redirection within pipelines and background execution\n"
-         << "  await executor integration and are rejected for now.\n";
+         << "  Pipeline redirection is supported: cat < input | grep error > output\n"
+         << "  Background jobs: sleep 10 &, jobs, fg %ID, bg %ID\n"
+         << "  Ctrl+C interrupts foreground jobs; Ctrl+Z stops them.\n"
+         << "  Exit terminates remaining jobs.\n";
 }
 
 } // namespace
@@ -81,28 +84,30 @@ bool isBuiltin(const string& name){
     return name == "cd" || name == "pwd" || name == "help" || name == "exit";
 }
 
-BuiltinResult dispatchBuiltin(const vector<string>& args){
+BuiltinResult dispatchBuiltin(const vector<string>& args, int& status){
     if(args.empty()){
         return BuiltinResult::NotBuiltin;
     }
     const string& name = args[0];
     if(name == "cd"){
-        changeDirectory(args);
+        status = changeDirectory(args);
         return BuiltinResult::Handled;
     }
     if(name == "pwd" || name == "help" || name == "exit"){
         if(args.size() != 1){
             cerr << "mini-shell: " << name << ": arguments are not supported" << endl;
+            status = 2;
             return BuiltinResult::Handled;
         }
         if(name == "exit"){
             return BuiltinResult::ExitRequested;
         }
         if(name == "pwd"){
-            printWorkingDirectory();
+            status = printWorkingDirectory();
         }
         else {
             printHelp();
+            status = 0;
         }
         return BuiltinResult::Handled;
     }

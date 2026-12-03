@@ -22,5 +22,6 @@ protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
+    bool closePending_ = false;
     TerminalSession *session_ = nullptr;
 };

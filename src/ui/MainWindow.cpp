@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QCloseEvent>
+#include <QFont>
 #include <QKeySequence>
 #include <QMenu>
 #include <QMenuBar>
@@ -21,6 +22,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Embed the terminal in the main window.
     setCentralWidget(session_);
+    session_->setHistorySize(1000);
+    session_->setColorScheme("WhiteOnBlack");
+    session_->setTerminalFont(QFont("Monospace", 12));
 
     statusBar()->showMessage("Terminal is ready.");
 
@@ -28,10 +32,7 @@ MainWindow::MainWindow(QWidget *parent)
     QMenu *editMenu = menuBar()->addMenu("&Edit");
 
     QAction *copyAction = editMenu->addAction("Copy");
-    
-copyAction->setShortcuts({
-    QKeySequence("Ctrl+Shift+C")
-});
+    copyAction->setShortcut(QKeySequence("Ctrl+Shift+C"));
 
     copyAction->setShortcutContext(Qt::ApplicationShortcut);
 
@@ -41,9 +42,9 @@ copyAction->setShortcuts({
 
     QAction *pasteAction = editMenu->addAction("Paste");
     pasteAction->setShortcuts({
-    QKeySequence("Ctrl+Shift+V"),
-    QKeySequence("Ctrl+V")
-});
+        QKeySequence("Ctrl+Shift+V"),
+        QKeySequence("Ctrl+V")
+    });
     pasteAction->setShortcutContext(Qt::ApplicationShortcut);
 
     connect(pasteAction, &QAction::triggered,
@@ -51,10 +52,10 @@ copyAction->setShortcuts({
             &QTermWidget::pasteClipboard);
 
     // Handle shell session termination.
-    
-connect(session_, &TerminalSession::sessionEnded,
+    connect(session_, &TerminalSession::sessionEnded,
         this, [this]() {
             statusBar()->showMessage("Shell session ended.");
+            if (closePending_) close();
         });
 
 }
@@ -68,20 +69,32 @@ bool MainWindow::startSession(
         return false;
     }
 
-    statusBar()->showMessage("Shell session running.");
+    statusBar()->showMessage("Session launch requested.");
     return true;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     if (session_ && session_->isActive()) {
-        QMessageBox::warning(
+        if (closePending_) {
+            event->ignore();
+            return;
+        }
+        auto answer = QMessageBox::question(
             this,
             "Active Session",
-            "Please type 'exit' in the terminal "
-            "before closing this window."
+            "Stop the shell and all its jobs, then close?",
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No
         );
 
+        if (!session_->isActive()) {
+            QMainWindow::closeEvent(event);
+            return;
+        }
+        if (answer == QMessageBox::Yes) {
+            closePending_ = session_->requestStop();
+            statusBar()->showMessage(closePending_ ? "Stopping session..." : "Could not stop session.");
+        }
         event->ignore();
         return;
     }

@@ -14,7 +14,8 @@ bool isBuiltin(const std::string& name);
 
 // args[0] is the command name. The caller must first check pipeline,
 // redirection, and background restrictions. Runs in the calling process.
-// Handled means the command was recognized, not necessarily successful.
-BuiltinResult dispatchBuiltin(const std::vector<std::string>& args);
+// Handled reports recognition. status receives the command result.
+// An exit request preserves the previous status.
+BuiltinResult dispatchBuiltin(const std::vector<std::string>& args, int& status);
 
 #endif

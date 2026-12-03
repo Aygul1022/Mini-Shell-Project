@@ -1,5 +1,47 @@
 # Mini Shell test record
 
+## Full integration — 30 November 2026
+
+Branch: `codex/full-shell-integration`. Preserved teammate history: JobTable
+`924d235`, executor merge `5a4c007`, GUI reconciliation `c262acf`; subsequent
+job-control/lifecycle changes are currently uncommitted.
+
+- Agent Ubuntu/WSL baseline after executor merge: 17 tests, 2.420s, OK.
+- Agent Ubuntu/WSL updated shell regression: 17 tests, 2.956s, OK. Obsolete
+  pipeline-redirection rejection assertions were removed; successful behaviour
+  is covered by the new pipeline-redirection test, not silently left untested.
+- Agent Ubuntu/WSL PTY tests: 5 tests, 1.159s, OK. Covers idle background reaping
+  with /proc disappearance, stopped/running jobs and fg/bg, Ctrl+C recovery,
+  process-group cleanup on SIGTERM, pipeline input/output/append, invalid IDs.
+- Initial full run: 4/5 groups passed. The newly added exit-status test ran
+  against the prior shell executable and observed `0` instead of `1`.
+- After rebuilding: **5/5 CTest groups passed** in 8.71s on Ubuntu/WSL.
+  Groups: offscreen GUI session, 18 shell regression cases, five real-PTY
+  cases, JobTable unit checks, and the parser-to-JobTable contract. GUI
+  automation checks file/directory validation, duplicate start, prompt/output
+  and stopping a running shell through the terminal component.
+- Agent demo rehearsal in a temporary directory: the three-stage pipeline
+  printed `6`, the combined redirection produced a file containing `error`,
+  and `echo recovered` succeeded after a trailing-pipe syntax error.
+- User acceptance of the new MainWindow confirmation dialog and visual layout:
+  **Not run**. Earlier user GUI acceptance applies to the prototype only.
+
+Reproduce from repository root in Ubuntu:
+
+```bash
+cmake -S . -B build-integration
+cmake --build build-integration -j4
+ctest --test-dir build-integration --output-on-failure
+./build-integration/mini-shell-gui
+```
+
+GUI manual check: start `sleep 30`, click X, choose No (window and process remain),
+then click X and choose Yes (shell and jobs stop, window closes). Normal `exit`
+leaves output visible until the window is closed. Verify Ctrl+Shift+C/V clipboard
+and Ctrl+C during a foreground command. Expected results are not recorded as
+user-passed until confirmed. Automated GUI checks use Qt's offscreen platform.
+
+
 ## UI terminal session prototype
 
 Scope: uncommitted `src/ui/session` component and `tests/ui_session` host.

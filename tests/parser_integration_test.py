@@ -28,6 +28,12 @@ class ParserIntegrationTests(unittest.TestCase):
             self.assertEqual(output.splitlines(), [str(pathlib.Path(directory).resolve())])
             self.assertEqual(errors, "")
 
+    def test_external_exit_status(self):
+        for command, expected in [("false", 1), ("false | true", 0), ("true | false", 1)]:
+            result = subprocess.run([EXECUTABLE], input=command + "\nexit\n",
+                                    text=True, capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, expected, result.stderr)
+
     def test_quoted_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             target = pathlib.Path(directory) / "folder with spaces"
@@ -51,7 +57,7 @@ class ParserIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             for command in ['cd / &', 'cd / | pwd', 'cd / > output.txt',
                             'pwd < missing.txt', 'exit &', 'exit | pwd',
-                            'exit > output.txt', 'echo hi | cat > output.txt']:
+                            'exit > output.txt']:
                 with self.subTest(command=command):
                     output, errors = self.run_shell(command + "\npwd\nexit\n", directory)
                     self.assertEqual(output.splitlines(), [str(pathlib.Path(directory).resolve())])
@@ -60,7 +66,7 @@ class ParserIntegrationTests(unittest.TestCase):
                     elif command in ['cd / | pwd', 'exit | pwd']:
                         self.assertIn("built-ins in pipelines are not supported", errors)
                     else:
-                        self.assertIn("executor integration", errors)
+                        self.assertIn("built-ins cannot run in background", errors)
                     self.assertFalse((pathlib.Path(directory) / "output.txt").exists())
 
     def test_external_execution_and_recovery(self):
@@ -113,8 +119,7 @@ class ParserIntegrationTests(unittest.TestCase):
 
     def test_pipeline_validates_all_stages_before_execution(self):
         with tempfile.TemporaryDirectory() as directory:
-            for command in ['touch marker | pwd', 'touch marker | ""',
-                            'touch marker | cat > output.txt']:
+            for command in ['touch marker | pwd', 'touch marker | ""']:
                 with self.subTest(command=command):
                     output, errors = self.run_shell(command + "\necho recovered\nexit\n", directory)
                     self.assertEqual(output.splitlines(), ["recovered"])

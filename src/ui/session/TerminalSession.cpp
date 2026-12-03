@@ -1,6 +1,12 @@
 #include "TerminalSession.h"
 #include <QDir>
 #include <QFileInfo>
+#include <csignal>
+
+bool TerminalSession::requestStop() {
+    const int pid = getShellPID();
+    return !active_ || (pid > 0 && kill(pid, SIGTERM) == 0);
+}
 
 TerminalSession::TerminalSession(QWidget* parent) : QTermWidget(0, parent) {
     // Do not start the default system shell before configuring Mini Shell.

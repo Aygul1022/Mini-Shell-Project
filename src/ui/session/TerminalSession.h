@@ -9,6 +9,7 @@ public:
     explicit TerminalSession(QWidget* parent = nullptr);
     bool start(const QString& executable, const QString& directory, QString& error);
     bool isActive() const { return active_; }
+    bool requestStop();
 
 signals:
     void sessionEnded();
